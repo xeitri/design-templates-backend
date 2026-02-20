@@ -1,0 +1,85 @@
+version: '3.9'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: dtb_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-design_templates}
+      POSTGRES_USER: ${POSTGRES_USER:-dtb_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dtb_password}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./app/migrations/init.sql:/docker-entrypoint-initdb.d/01_init.sql
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-dtb_user} -d ${POSTGRES_DB:-design_templates}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - dtb_network
+
+  qdrant:
+    image: qdrant/qdrant:v1.9.2
+    container_name: dtb_qdrant
+    restart: unless-stopped
+    volumes:
+      - qdrant_data:/qdrant/storage
+    ports:
+      - "${QDRANT_PORT:-6333}:6333"
+      - "6334:6334"
+    networks:
+      - dtb_network
+
+  redis:
+    image: redis:7-alpine
+    container_name: dtb_redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-redis_secret}
+    volumes:
+      - redis_data:/data
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    networks:
+      - dtb_network
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: dtb_api
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-dtb_user}:${POSTGRES_PASSWORD:-dtb_password}@postgres:5432/${POSTGRES_DB:-design_templates}
+      - QDRANT_HOST=qdrant
+      - QDRANT_PORT=6333
+      - REDIS_URL=redis://:${REDIS_PASSWORD:-redis_secret}@redis:6379/0
+    volumes:
+      - ./storage:/app/storage
+    ports:
+      - "${API_PORT:-8000}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+      redis:
+        condition: service_started
+    networks:
+      - dtb_network
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+networks:
+  dtb_network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  qdrant_data:
+  redis_data:

@@ -1,0 +1,12 @@
+# AI Worker Script dependencies (runs locally on PC)
+# Install: pip install -r requirements-worker.txt
+
+asyncpg==0.30.0
+sqlalchemy[asyncio]==2.0.36
+qdrant-client==1.12.1
+httpx==0.28.1
+Pillow==11.0.0
+loguru==0.7.3
+tenacity==9.0.0
+pydantic-settings==2.6.1
+python-dotenv==1.0.1
